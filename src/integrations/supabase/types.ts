@@ -72,32 +72,10 @@ export type Database = {
       }
     }
     Views: {
-      client_directory: {
-        Row: {
-          id: string | null
-          name: string | null
-          terminal_location: string | null
-        }
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Functions: {
-      authenticate_client: {
-        Args: {
-          p_client_id: string
-          p_password: string
-          p_terminal_location: string | null
-        }
-        Returns: string | null
-      }
-      reset_client_password: {
-        Args: {
-          p_client_id: string
-          p_current_password: string
-          p_new_password: string
-        }
-        Returns: boolean
-      }
+      [_ in never]: never
     }
     Enums: {
       [_ in never]: never
