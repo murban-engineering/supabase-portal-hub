@@ -313,11 +313,7 @@ const Portal = () => {
                   <p className="px-6 py-5 text-sm text-gray-500">
                     Portal data is temporarily unavailable. Please contact support.
                   </p>
-                ) : searchTerm.trim().length < 4 ? (
-                  <p className="px-6 py-5 text-sm text-gray-500">
-                    Enter at least 4 letters to see matching apps.
-                  </p>
-                ) : filteredClients.length > 0 ? (
+                ) : searchTerm.trim().length < 4 ? null : filteredClients.length > 0 ? (
                   <div className="max-h-80 overflow-y-auto">
                     {filteredClients.map((client) => (
                       <div
