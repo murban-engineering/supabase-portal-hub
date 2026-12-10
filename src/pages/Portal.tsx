@@ -14,7 +14,20 @@ interface Client {
   terminal_location: string | null;
 }
 
-type Step = "search" | "terminal" | "password" | "app" | "reset";
+type Step = "search" | "terminal" | "password" | "chooseApp" | "app" | "reset";
+
+type SalimAppChoice = {
+  label: "App 1" | "App 2";
+  appUrl: string;
+};
+
+const isSalimWazaranClient = (client: Pick<Client, "name">) => {
+  const normalizedName = client.name.trim().toLowerCase();
+  return normalizedName === "salim wazaran ltd" || normalizedName === "salim wazaran ltd 2";
+};
+
+const getSalimAppLabel = (client: Pick<Client, "name">): SalimAppChoice["label"] =>
+  client.name.trim().toLowerCase() === "salim wazaran ltd 2" ? "App 2" : "App 1";
 
 const Portal = () => {
   const [clients, setClients] = useState<Client[]>([]);
@@ -22,6 +35,7 @@ const Portal = () => {
   const [clientsError, setClientsError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
+  const [salimAppChoices, setSalimAppChoices] = useState<SalimAppChoice[]>([]);
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<Step>("search");
   const [error, setError] = useState("");
@@ -87,12 +101,13 @@ const Portal = () => {
     }
   };
 
-  const filteredClients = clients.filter((client) =>
-    client.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
-  );
+  const filteredClients = clients
+    .filter((client) => client.name.trim().toLowerCase() !== "salim wazaran ltd 2")
+    .filter((client) => client.name.toLowerCase().includes(searchTerm.trim().toLowerCase()));
 
   const handleSelectClient = (client: Client) => {
     setSelectedClient(client);
+    setSalimAppChoices([]);
     if (client.terminal_location) {
       setStep("terminal");
       setTerminalInput("");
@@ -121,6 +136,38 @@ const Portal = () => {
       return;
     }
 
+    if (isSalimWazaranClient(selectedClient)) {
+      const salimClients = clients.filter(isSalimWazaranClient);
+      const appChoices: SalimAppChoice[] = [];
+
+      for (const client of salimClients) {
+        const { data: appUrl, error: authError } = await supabase.rpc("authenticate_client", {
+          p_client_id: client.id,
+          p_password: password,
+          p_terminal_location: terminalInput,
+        });
+
+        if (authError) {
+          console.error("Error verifying Salim Wazaran access:", authError);
+          setError("Unable to verify access. Please try again.");
+          return;
+        }
+
+        if (appUrl) {
+          appChoices.push({ label: getSalimAppLabel(client), appUrl });
+        }
+      }
+
+      if (appChoices.length > 0) {
+        setSalimAppChoices(appChoices.sort((left, right) => left.label.localeCompare(right.label)));
+        setStep("chooseApp");
+        setError("");
+      } else {
+        setError("Incorrect passkey or terminal location. Please try again.");
+      }
+      return;
+    }
+
     const { data: appUrl, error: authError } = await supabase.rpc("authenticate_client", {
       p_client_id: selectedClient.id,
       p_password: password,
@@ -138,7 +185,6 @@ const Portal = () => {
       setError("Incorrect passkey or terminal location. Please try again.");
     }
   };
-
   const handleBack = () => {
     if (step === "terminal") {
       setStep("search");
@@ -154,6 +200,11 @@ const Portal = () => {
         setSelectedClient(null);
       }
       setPassword("");
+      setError("");
+    } else if (step === "chooseApp") {
+      setStep("password");
+      setPassword("");
+      setSalimAppChoices([]);
       setError("");
     } else if (step === "app") {
       setStep("password");
@@ -444,6 +495,36 @@ const Portal = () => {
                   Launch App
                 </button>
               </form>
+            </div>
+          )}
+
+          {step === "chooseApp" && selectedClient && (
+            <div>
+              <div className="mb-6">
+                <button
+                  onClick={handleBack}
+                  className="text-subtitle hover:text-white transition-colors text-sm flex items-center gap-2 mx-auto"
+                >
+                  <ArrowLeft className="w-4 h-4" /> Back to passkey
+                </button>
+              </div>
+              <p className="text-white text-xl mb-2 font-medium">{selectedClient.name}</p>
+              <p className="text-subtitle text-sm mb-6">Choose which app to launch</p>
+              <div className="space-y-3 max-w-md mx-auto">
+                {salimAppChoices.map((choice) => (
+                  <button
+                    key={choice.label}
+                    type="button"
+                    onClick={() => {
+                      setSelectedClient({ ...selectedClient, app_url: choice.appUrl });
+                      setStep("app");
+                    }}
+                    className="w-full py-3 bg-white text-gray-900 rounded-full font-medium hover:bg-gray-100 transition-colors"
+                  >
+                    Launch {choice.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
