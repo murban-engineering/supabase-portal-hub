@@ -72,28 +72,7 @@ export type Database = {
       }
     }
     Views: {
-      client_directory: {
-        Row: {
-          app_url: string | null
-          id: string | null
-          name: string | null
-          terminal_location: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          app_url?: string | null
-          id?: string | null
-          name?: string | null
-          terminal_location?: string | null
-        }
-        Update: {
-          app_url?: string | null
-          id?: string | null
-          name?: string | null
-          terminal_location?: string | null
-        }
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Functions: {
       [_ in never]: never
