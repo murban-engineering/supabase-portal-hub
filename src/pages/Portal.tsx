@@ -10,8 +10,7 @@ const heroImage = `${import.meta.env.BASE_URL}aerial-view-gas-oil-refinery-oil-i
 interface Client {
   id: string;
   name: string;
-  password: string;
-  app_url: string;
+  app_url?: string;
   terminal_location: string | null;
 }
 
@@ -19,8 +18,9 @@ type Step = "search" | "terminal" | "password" | "app" | "reset";
 
 const Portal = () => {
   const [clients, setClients] = useState<Client[]>([]);
+  const [clientsLoading, setClientsLoading] = useState(true);
+  const [clientsError, setClientsError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [filteredClients, setFilteredClients] = useState<Client[]>([]);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<Step>("search");
@@ -55,27 +55,41 @@ const Portal = () => {
   }, [step]);
 
   const fetchClients = async () => {
+    setClientsLoading(true);
+    setClientsError("");
+
     if (!supabase) {
       setClients([]);
+      setClientsLoading(false);
       return;
     }
 
-    const { data, error } = await supabase.from("clients").select("*");
-    if (data) setClients(data as Client[]);
-    if (error) console.error("Error fetching clients:", error);
-  };
+    try {
+      const { data, error } = await supabase
+        .from("client_directory")
+        .select("id, name, terminal_location")
+        .order("name");
 
-  useEffect(() => {
-    if (searchTerm.trim().length < 4) {
-      setFilteredClients([]);
-    } else {
-      setFilteredClients(
-        clients.filter((c) =>
-          c.name.toLowerCase().includes(searchTerm.toLowerCase())
+      if (error) throw error;
+      setClients(
+        (data ?? []).flatMap((client) =>
+          client.id && client.name
+            ? [{ id: client.id, name: client.name, terminal_location: client.terminal_location }]
+            : []
         )
       );
+    } catch (error) {
+      console.error("Error fetching clients:", error);
+      setClientsError("Apps could not be loaded. Please try again later.");
+      setClients([]);
+    } finally {
+      setClientsLoading(false);
     }
-  }, [searchTerm, clients]);
+  };
+
+  const filteredClients = clients.filter((client) =>
+    client.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  );
 
   const handleSelectClient = (client: Client) => {
     setSelectedClient(client);
@@ -100,13 +114,28 @@ const Portal = () => {
     }
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedClient && password === selectedClient.password) {
+    if (!selectedClient || !supabase) {
+      setError("Portal database is not configured.");
+      return;
+    }
+
+    const { data: appUrl, error: authError } = await supabase.rpc("authenticate_client", {
+      p_client_id: selectedClient.id,
+      p_password: password,
+      p_terminal_location: terminalInput,
+    });
+
+    if (authError) {
+      console.error("Error verifying client access:", authError);
+      setError("Unable to verify access. Please try again.");
+    } else if (appUrl) {
+      setSelectedClient({ ...selectedClient, app_url: appUrl });
       setStep("app");
       setError("");
     } else {
-      setError("Incorrect password. Please try again.");
+      setError("Incorrect passkey or terminal location. Please try again.");
     }
   };
 
@@ -146,10 +175,6 @@ const Portal = () => {
       return;
     }
 
-    if (currentPassword !== resetClient.password) {
-      setError("Current password is incorrect.");
-      return;
-    }
     if (newPassword.length < 3) {
       setError("New password must be at least 3 characters.");
       return;
@@ -159,24 +184,34 @@ const Portal = () => {
       return;
     }
 
-    const { error: updateError } = await supabase
-      .from("clients")
-      .update({ password: newPassword })
-      .eq("id", resetClient.id);
+    const { data: passwordUpdated, error: updateError } = await supabase.rpc(
+      "reset_client_password",
+      {
+        p_client_id: resetClient.id,
+        p_current_password: currentPassword,
+        p_new_password: newPassword,
+      }
+    );
 
     if (updateError) {
       setError("Failed to update password. Please try again.");
       console.error(updateError);
-    } else {
-      toast.success("Password updated successfully!");
-      setStep("search");
-      setResetClient(null);
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setError("");
-      fetchClients();
+      return;
     }
+
+    if (!passwordUpdated) {
+      setError("Current password is incorrect.");
+      return;
+    }
+
+    toast.success("Password updated successfully!");
+    setStep("search");
+    setResetClient(null);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setError("");
+    fetchClients();
   };
 
   const openResetForClient = (client: Client) => {
@@ -256,43 +291,62 @@ const Portal = () => {
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search your company name..."
+                  placeholder="Search available apps or companies..."
                   className="search-input"
                 />
               </div>
 
-              {/* Results dropdown */}
-              {filteredClients.length > 0 && (
-                <div className="mt-2 bg-white rounded-2xl shadow-lg overflow-hidden text-left">
-                  {filteredClients.map((client) => (
-                    <div
-                      key={client.id}
-                      className="flex items-center justify-between px-6 py-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-0"
-                    >
-                      <button
-                        onClick={() => handleSelectClient(client)}
-                        className="flex-1 text-left text-gray-900 font-medium"
-                      >
-                        {client.name}
-                      </button>
-                      <button
-                        onClick={() => openResetForClient(client)}
-                        className="ml-4 flex items-center gap-1.5 px-3 py-1.5 bg-accent/10 text-accent hover:bg-accent hover:text-white rounded-full text-xs font-semibold transition-all duration-200"
-                        title="Reset Password"
-                      >
-                        <KeyRound className="w-4 h-4" />
-                        <span>Reset</span>
-                      </button>
-                    </div>
-                  ))}
+              <section
+                className="mt-4 bg-white rounded-2xl shadow-lg overflow-hidden text-left"
+                aria-live="polite"
+                aria-label="Available apps"
+              >
+                <div className="px-6 py-3 border-b border-gray-100 text-sm font-semibold text-gray-700">
+                  {searchTerm.trim() ? "Search results" : "Available apps"}
                 </div>
-              )}
 
-              {searchTerm.trim().length >= 4 && filteredClients.length === 0 && (
-                <p className="mt-4 text-subtitle text-sm">
-                  No companies found matching "{searchTerm}"
-                </p>
-              )}
+                {clientsLoading ? (
+                  <p className="px-6 py-5 text-sm text-gray-500">Loading apps...</p>
+                ) : clientsError ? (
+                  <p className="px-6 py-5 text-sm text-red-600">{clientsError}</p>
+                ) : !supabase ? (
+                  <p className="px-6 py-5 text-sm text-gray-500">
+                    Portal data is temporarily unavailable. Please contact support.
+                  </p>
+                ) : filteredClients.length > 0 ? (
+                  <div className="max-h-80 overflow-y-auto">
+                    {filteredClients.map((client) => (
+                      <div
+                        key={client.id}
+                        className="flex items-center justify-between px-6 py-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-0"
+                      >
+                        <button
+                          onClick={() => handleSelectClient(client)}
+                          className="flex-1 text-left text-gray-900 font-medium"
+                        >
+                          {client.name}
+                        </button>
+                        <button
+                          onClick={() => openResetForClient(client)}
+                          className="ml-4 flex items-center gap-1.5 px-3 py-1.5 bg-accent/10 text-accent hover:bg-accent hover:text-white rounded-full text-xs font-semibold transition-all duration-200"
+                          title="Reset Password"
+                        >
+                          <KeyRound className="w-4 h-4" />
+                          <span>Reset</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : searchTerm.trim() ? (
+                  <p className="px-6 py-5 text-sm text-gray-500">
+                    No apps found matching &quot;{searchTerm}&quot;.
+                  </p>
+                ) : (
+                  <p className="px-6 py-5 text-sm text-gray-500">
+                    No apps have been added to this portal yet.
+                  </p>
+                )}
+              </section>
 
               <Link
                 to="/admin"
