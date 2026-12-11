@@ -53,6 +53,7 @@ const Admin = () => {
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [clients, setClients] = useState<Client[]>([]);
+  const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -160,6 +161,32 @@ const Admin = () => {
     );
   }
 
+  if (selectedClient) {
+    return (
+      <Layout>
+        <div className="fixed inset-x-0 bottom-0 top-24 z-40 flex flex-col bg-background">
+          <div className="flex shrink-0 items-center gap-4 border-b border-border px-5 py-3">
+            <button
+              type="button"
+              onClick={() => setSelectedClient(null)}
+              className="flex items-center gap-2 text-sm font-medium text-foreground hover:text-accent transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to admin apps
+            </button>
+            <span className="truncate text-sm text-muted-foreground">{selectedClient.name}</span>
+          </div>
+          <iframe
+            src={selectedClient.app_url}
+            title={selectedClient.name}
+            className="min-h-0 w-full flex-1 border-0"
+            allow="fullscreen"
+          />
+        </div>
+      </Layout>
+    );
+  }
+
   const visible = clients.filter((c) =>
     c.name.toLowerCase().includes(filter.toLowerCase())
   );
@@ -176,6 +203,7 @@ const Admin = () => {
                 setAuthed(false);
                 setPassword("");
                 setFilter("");
+                setSelectedClient(null);
               }}
               className="flex items-center gap-2 text-sm text-subtitle hover:text-white transition-colors"
             >
@@ -229,14 +257,13 @@ const Admin = () => {
                     </p>
                   )}
                 </div>
-                <a
-                  href={client.app_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => setSelectedClient(client)}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent text-white text-xs font-semibold hover:opacity-90 transition-opacity shrink-0"
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> Open
-                </a>
+                </button>
               </div>
             ))}
             {!loading && !loadError && visible.length === 0 && (
