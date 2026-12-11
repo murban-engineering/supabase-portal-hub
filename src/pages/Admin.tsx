@@ -51,21 +51,46 @@ const Admin = () => {
   const [authed, setAuthed] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [clients, setClients] = useState<Client[]>([]);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
-  const [focused, setFocused] = useState<Client | null>(null);
 
   const fetchClients = async () => {
-    if (!supabase) return;
+    if (!supabase) {
+      setClients([]);
+      setLoadError("Portal database is not configured.");
+      return;
+    }
+
     setLoading(true);
-    const { data, error: fetchError } = await supabase
-      .from("clients")
-      .select("id, name, app_url, terminal_location")
-      .order("name");
-    if (data) setClients(data as Client[]);
-    if (fetchError) console.error(fetchError);
-    setLoading(false);
+    setLoadError("");
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("client_directory")
+        .select("id, name, app_url, terminal_location")
+        .order("name");
+
+      if (fetchError) throw fetchError;
+      setClients(
+        (data ?? []).flatMap((client) =>
+          client.id && client.name && client.app_url
+            ? [{
+                id: client.id,
+                name: client.name,
+                app_url: client.app_url,
+                terminal_location: client.terminal_location,
+              }]
+            : []
+        )
+      );
+    } catch (fetchError) {
+      console.error("Error fetching admin app list:", fetchError);
+      setClients([]);
+      setLoadError("Apps could not be loaded. Please try again later.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -135,32 +160,6 @@ const Admin = () => {
     );
   }
 
-  if (focused) {
-    return (
-      <Layout>
-        <div className="fixed inset-x-0 bottom-0 top-24 z-40 bg-background">
-          <div className="flex items-center justify-between px-4 py-2 border-b border-white/10">
-            <button
-              onClick={() => setFocused(null)}
-              className="flex items-center gap-2 text-sm text-subtitle hover:text-white transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" /> All clients
-            </button>
-            <span className="text-white text-sm font-medium truncate">
-              {focused.name}
-            </span>
-          </div>
-          <iframe
-            src={focused.app_url}
-            className="h-[calc(100%-41px)] w-full border-0"
-            title={focused.name}
-            allow="fullscreen"
-          />
-        </div>
-      </Layout>
-    );
-  }
-
   const visible = clients.filter((c) =>
     c.name.toLowerCase().includes(filter.toLowerCase())
   );
@@ -208,7 +207,13 @@ const Admin = () => {
           </div>
 
           <div className="mt-4 bg-white rounded-2xl shadow-lg overflow-hidden text-left max-h-[420px] overflow-y-auto">
-            {visible.map((client) => (
+            {loading && (
+              <p className="px-6 py-6 text-gray-500 text-sm">Loading client apps...</p>
+            )}
+            {!loading && loadError && (
+              <p className="px-6 py-6 text-red-600 text-sm">{loadError}</p>
+            )}
+            {!loading && !loadError && visible.map((client) => (
               <div
                 key={client.id}
                 className="flex items-center justify-between gap-4 px-6 py-4 border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors"
@@ -224,15 +229,17 @@ const Admin = () => {
                     </p>
                   )}
                 </div>
-                <button
-                  onClick={() => setFocused(client)}
+                <a
+                  href={client.app_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent text-white text-xs font-semibold hover:opacity-90 transition-opacity shrink-0"
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> Open
-                </button>
+                </a>
               </div>
             ))}
-            {visible.length === 0 && (
+            {!loading && !loadError && visible.length === 0 && (
               <p className="px-6 py-6 text-gray-500 text-sm">No clients found.</p>
             )}
           </div>
