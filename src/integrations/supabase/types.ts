@@ -78,6 +78,17 @@ export type Database = {
           name: string | null
           terminal_location: string | null
         }
+        ComputedFields: never
+        Insert: {
+          id?: string | null
+          name?: string | null
+          terminal_location?: string | null
+        }
+        Update: {
+          id?: string | null
+          name?: string | null
+          terminal_location?: string | null
+        }
         Relationships: []
       }
     }
@@ -86,9 +97,9 @@ export type Database = {
         Args: {
           p_client_id: string
           p_password: string
-          p_terminal_location: string | null
+          p_terminal_location: string
         }
-        Returns: string | null
+        Returns: string
       }
       reset_client_password: {
         Args: {
